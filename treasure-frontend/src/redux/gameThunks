@@ -1,0 +1,83 @@
+// features/game/gameThunks.js
+import { createAsyncThunk } from "@reduxjs/toolkit";
+import { startGame, makeMove, getLeaderboard, getGame } from "../apis/api";
+
+const saveGameState = (state) => {
+  try {
+    localStorage.setItem("gameState", JSON.stringify(state));
+  } catch (err) {
+    console.warn("Failed to save gameState", err);
+  }
+};
+
+const loadGameState = () => {
+  try {
+    const raw = localStorage.getItem("gameState");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const startGameThunk = createAsyncThunk(
+  "game/start",
+  async (playerName) => {
+    const res = await startGame(playerName);
+    const gameId = res.data.gameId;
+
+    const initialGameState = {
+      gameId,
+      board: {},
+      selected: [],
+      turns: 0,
+      completed: false
+    };
+
+    localStorage.setItem("gameId", gameId);
+    saveGameState(initialGameState);
+    return gameId;
+  }
+);
+
+export const moveThunk = createAsyncThunk(
+  "game/move",
+  async ({ gameId, positions }) => {
+    const res = await makeMove(gameId, positions);
+    const savedGameData = loadGameState() || { board: {}, turns: 0, completed: false, gameId };
+    const board = { ...savedGameData.board };
+
+    res.data.results.forEach(cell => {
+      const key = `${cell.row}-${cell.col}`;
+      board[key] = cell;
+    });
+
+    saveGameState({
+      ...savedGameData,
+      board,
+      turns: res.data.turns,
+      completed: res.data.gameCompleted,
+      gameId
+    });
+
+    return res.data;
+  }
+);
+
+export const fetchLeaderboardThunk = createAsyncThunk(
+  "game/leaderboard",
+  async () => {
+    const res = await getLeaderboard();
+    return res.data;
+  }
+);
+
+export const resumeGameThunk = createAsyncThunk(
+  "game/resume",
+  async (gameId) => {
+    const res = await getGame(gameId);
+    return {
+      gameId,
+      ...res.data
+    };
+  }
+);
